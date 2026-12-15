@@ -1,0 +1,26 @@
+name: 仮想競馬
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '17 21,23,2,4,7,10 * * *'
+permissions:
+  contents: write
+concurrency:
+  group: racing
+  cancel-in-progress: false
+jobs:
+  update:
+    if: github.event.repository.private == false && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          python3 -m venv .venv
+          .venv/bin/pip install --no-cache-dir -r requirements.txt
+          .venv/bin/python run.py
+          git config user.name racing-bot
+          git config user.email 41898282+github-actions[bot]@users.noreply.github.com
+          git add data.json ledger.json
+          git diff --cached --quiet || git commit -m "開催情報・仮想台帳を更新"
+          git push

@@ -1,0 +1,15 @@
+{
+ "races": [],
+ "bets": [],
+ "stats": {
+  "balance": 10000,
+  "profit": 0,
+  "roi": null,
+  "hit": null,
+  "betHit": null,
+  "refund": 0
+ },
+ "history": [],
+ "updated": 1797355295,
+ "errors": []
+}
