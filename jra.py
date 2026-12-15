@@ -4,7 +4,7 @@ import uuid
 from datetime import datetime, timezone, timedelta
 import requests
 from bs4 import BeautifulSoup
-from core import check, rows, buy, settle, key, balance
+from core import FRAME, check, rows, buy, settle, key, balance
 
 JST=timezone(timedelta(hours=9))
 BASE='https://www.jra.go.jp/JRADB/access'
@@ -70,7 +70,7 @@ def predict(db,race,entries):
 
 def rates(page,rid):
     identify(page,rid)
-    check(not any(re.search('取消|除外|返還',x.text) for x in page.select('td.place')),'出走変更を要確認')
+    check(page.select('td.place'),'着順未掲載')
     out={}
     for line in page.select('li dl dd .line'):
         if not line.select_one('.yen'):
@@ -84,6 +84,32 @@ def rates(page,rid):
         out[kind,pick]=rate
     check(any(k=='WIN' for k,p in out),'単勝未確定')
     return out
+
+
+def official_settle(db,rid,page,url,win_only=False):
+    table=rates(page,rid)
+    if win_only:
+        table={k:v for k,v in table.items() if k[0]=='WIN'}
+    scratched=set()
+    listed=set()
+    for td in page.select('td.place'):
+        number=td.parent.select_one('td.num')
+        if not number:
+            continue
+        n=number.get_text(strip=True)
+        listed.add(n)
+        if re.search('取消|除外',td.get_text(strip=True)):
+            scratched.add(n)
+    refunds=set()
+    for d in rows(db,'SELECT b.kind,d.pick FROM bets b JOIN bet_details d ON b.id=d.bet WHERE b.race=?',rid):
+        nums=set(d['pick'].split('-'))
+        if d['kind']==FRAME:
+            check(not scratched,'枠連返還は要確認')
+        else:
+            check(nums<=listed,'着順表の馬番不足')
+            if nums & scratched:
+                refunds.add((d['kind'],d['pick']))
+    settle(db,rid,table,url,refunds)
 
 
 def scan(db,mode):
@@ -114,5 +140,4 @@ def scan(db,mode):
         if mode=='D':
             predict(db,*card(page,rid))
         else:
-            table=rates(page,rid)
-            settle(db,rid,{k:v for k,v in table.items() if k[0]=='WIN'},BASE+'S.html?CNAME='+detail)
+            official_settle(db,rid,page,BASE+'S.html?CNAME='+detail,True)
